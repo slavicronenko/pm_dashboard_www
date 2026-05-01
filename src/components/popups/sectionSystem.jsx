@@ -24,18 +24,9 @@ import SectionFrame from "./sectionFrame.jsx";
 import PopupPowerFailureSimulation from "./popupPowerFailureSimulation.jsx";
 import ColorWheel from "./colorWheel.jsx";
 import { Circle } from '@mui/icons-material';
-// const GPIO_FAN_MODES = ['Always On', 'Performance', 'Balanced', 'Quiet', 'OFF'];
-const GPIO_FAN_MODES = [
-  { value: 4, label: 'Quiet' },
-  { value: 3, label: 'Balanced' },
-  { value: 2, label: 'Cool' },
-  { value: 1, label: 'Performance' },
-  { value: 0, label: 'Always On' },
-]
-
 const SectionSystem = (props) => {
   const [colorDiskPopup, setColorDiskPopup] = useState(false);
-  const [gpioFanModeIndex, setGpioFanModeIndex] = useState(4 - props.config.gpio_fan_mode);
+  const [coolingLevel, setCoolingLevel] = useState(Math.round((props.config.fan_cooling_level ?? 0.5) * 100));
   const [popupStatus, setPopupStatus] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [oledDiskList, setOledDiskList] = useState([
@@ -186,20 +177,15 @@ const SectionSystem = (props) => {
     }
   }
 
-  const handleGPIOFanModeCommitted = async (index) => {
-    let value = GPIO_FAN_MODES[index].value;
-    let result = await props.sendData('set-fan-mode', { 'fan_mode': value });
+  const handleCoolingLevelCommitted = async (value) => {
+    const level = parseFloat((value / 100).toFixed(2));
+    const result = await props.sendData('set-fan-cooling-level', { level });
     if (result === "OK") {
-      props.onChange('system', 'gpio_fan_mode', value);
-      setGpioFanModeIndex(index);
+      props.onChange('system', 'fan_cooling_level', level);
+      setCoolingLevel(value);
+      return true;
     }
-  }
-
-  const handleFanLEDModeCommitted = async (value) => {
-    let result = await props.sendData('set-fan-led', { 'led': value });
-    if (result === "OK") {
-      props.onChange('system', 'gpio_fan_led', value);
-    }
+    return false;
   }
 
   const handleTimeAccepted = async (time) => {
@@ -294,8 +280,8 @@ const SectionSystem = (props) => {
   }, []);
 
   useEffect(() => {
-    setGpioFanModeIndex(4 - props.config.gpio_fan_mode);
-  }, [props.config.gpio_fan_mode]);
+    setCoolingLevel(Math.round((props.config.fan_cooling_level ?? 0.5) * 100));
+  }, [props.config.fan_cooling_level]);
 
   return (
     <>
@@ -451,21 +437,6 @@ const SectionSystem = (props) => {
             max={100}
             upperLabel
           />}
-        {/* 风扇 led */}
-        {
-          props.peripherals.includes("gpio_fan_led") &&
-          <SettingItemToggleButton
-            title="Fan LED"
-            subtitle="Set Fan LED"
-            onChange={(event) => handleFanLEDModeCommitted(event.target.value)}
-            value={props.config.gpio_fan_led}
-            options={[
-              { value: 'on', name: 'on' },
-              { value: 'off', name: 'off' },
-              { value: 'follow', name: 'follow' },
-            ]}
-          />
-        }
         {/* 风扇模式 */}
         {(props.peripherals.includes("spc_fan_power")) &&
           <SettingItemSlider
@@ -481,21 +452,15 @@ const SectionSystem = (props) => {
             marks
             upperLabel
           />}
-        {
-          // gpio风扇
-          props.peripherals.includes("gpio_fan_mode") &&
+        {props.peripherals.includes("pwm_gpio_fan") &&
           <SettingItemSlider
-            title="GPIO Fan Mode"
-            subtitle="Set GPIO fan mode"
-            valueFormat={(index) => GPIO_FAN_MODES[index].label}
-            value={gpioFanModeIndex}
-            defaultValue={4 - props.config.gpio_fan_mode}
-            onCommitted={handleGPIOFanModeCommitted}
-            sx={{ marginBottom: 0 }}
+            title="Cooling Level"
+            subtitle="0.00 = always off · 1.00 = always on · between = temperature-proportional"
+            valueFormat={(v) => (v / 100).toFixed(2)}
+            value={coolingLevel}
+            onCommitted={handleCoolingLevelCommitted}
             min={0}
-            max={4}
-            step={1}
-            marks
+            max={100}
             upperLabel
           />
         }
